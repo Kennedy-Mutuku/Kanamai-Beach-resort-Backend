@@ -1,11 +1,13 @@
 const express = require('express');
 const router = express.Router();
-const { getBookings, createBooking, getBookingById, updateBooking, deleteBooking, markAsRead } = require('../controllers/bookingController');
+const { getBookings, createBooking, getBookingById, updateBooking, deleteBooking, markAsRead, getMyBookings } = require('../controllers/bookingController');
 const { protect } = require('../middleware/authMiddleware');
+
+router.get('/mine', protect, getMyBookings);
 
 router.route('/')
     .get(protect, getBookings)
-    .post(createBooking);
+    .post(protect, createBooking);
 
 router.route('/:id')
     .get(protect, getBookingById)

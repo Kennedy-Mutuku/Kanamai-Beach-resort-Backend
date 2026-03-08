@@ -6,6 +6,11 @@ const bookingSchema = new mongoose.Schema({
         required: true,
         unique: true
     },
+    user: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'User',
+        required: false // Optional for legacy bookings or non-registered (though we'll require login moving forward)
+    },
     resort: {
         type: String,
         required: true

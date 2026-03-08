@@ -243,6 +243,9 @@ const getSidebarCounts = async (req, res) => {
             filter.resort = { $in: req.user.properties };
         }
 
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
+
         const [
             bookings_total, bookings_unread,
             offers,
@@ -250,7 +253,8 @@ const getSidebarCounts = async (req, res) => {
             feedback_total, feedback_unread,
             tenders,
             bids_total, bids_unread,
-            staff,
+            users_total,
+            users_new,
             managers
         ] = await Promise.all([
             Booking.countDocuments({ ...filter, status: 'pending' }),
@@ -263,7 +267,8 @@ const getSidebarCounts = async (req, res) => {
             Tender.countDocuments({ ...filter, status: 'Open' }),
             Bid.countDocuments({ ...filter, status: 'Pending' }),
             Bid.countDocuments({ ...filter, isRead: false }),
-            User.countDocuments({ role: 'staff' }),
+            User.countDocuments({ role: { $in: ['staff', 'customer'] } }),
+            User.countDocuments({ role: { $in: ['staff', 'customer'] }, createdAt: { $gte: today } }),
             User.countDocuments({ role: 'manager' })
         ]);
 
@@ -274,7 +279,7 @@ const getSidebarCounts = async (req, res) => {
             feedback: { total: feedback_total, unread: feedback_unread },
             tenders,
             bids: { total: bids_total, unread: bids_unread },
-            users: staff,
+            users: { total: users_total, new: users_new },
             managers
         });
     } catch (error) {

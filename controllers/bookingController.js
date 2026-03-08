@@ -1,4 +1,5 @@
 const Booking = require('../models/Booking');
+const Notification = require('../models/Notification');
 
 // @desc    Get all bookings
 // @route   GET /api/bookings
@@ -71,8 +72,25 @@ const createBooking = async (req, res) => {
             bookingData.guestName = bookingData.fullName;
         }
 
+        bookingData.user = req.user._id;
+
         const newBooking = new Booking(bookingData);
         const savedBooking = await newBooking.save();
+
+        // Notify user about successful booking request
+        try {
+            const firstName = savedBooking.firstName || savedBooking.fullName?.split(' ')[0] || 'Guest';
+            await Notification.create({
+                user: savedBooking.user,
+                title: 'Booking Received! 🏨',
+                message: `Hey ${firstName}, we've received your booking request (${savedBooking.bookingId}) for ${savedBooking.resortName}. You can download your receipt and track status in your dashboard!`,
+                type: 'general',
+                relatedId: savedBooking.bookingId
+            });
+        } catch (notifyError) {
+            console.error('Error creating success notification:', notifyError);
+        }
+
         res.status(201).json(savedBooking);
     } catch (error) {
         res.status(400).json({ message: error.message });
@@ -116,11 +134,28 @@ const updateBooking = async (req, res) => {
             return res.status(403).json({ message: 'Not authorized to update this property' });
         }
 
+        const oldStatus = booking.status;
         const updatedBooking = await Booking.findOneAndUpdate(
             query,
             req.body,
             { new: true, runValidators: true }
         );
+
+        // Notify user if status changed to confirmed
+        if (updatedBooking && oldStatus !== 'confirmed' && updatedBooking.status === 'confirmed' && updatedBooking.user) {
+            try {
+                const firstName = updatedBooking.firstName || updatedBooking.fullName?.split(' ')[0] || 'Guest';
+                await Notification.create({
+                    user: updatedBooking.user,
+                    title: 'Booking Confirmed! 🎉',
+                    message: `Great news ${firstName}! Your booking ${updatedBooking.bookingId} at ${updatedBooking.resortName} has been confirmed. We look forward to hosting you on ${new Date(updatedBooking.checkIn).toLocaleDateString()}!`,
+                    type: 'booking_confirmed',
+                    relatedId: updatedBooking.bookingId
+                });
+            } catch (notifyError) {
+                console.error('Error creating confirmation notification:', notifyError);
+            }
+        }
 
         res.json(updatedBooking);
     } catch (error) {
@@ -194,11 +229,30 @@ const markAsRead = async (req, res) => {
     }
 };
 
+// @desc    Get logged in user bookings
+// @route   GET /api/bookings/mine
+// @access  Private (Customer/Manager/Admin)
+const getMyBookings = async (req, res) => {
+    try {
+        // Find by user ID OR by email (to support legacy bookings before full linkage)
+        const bookings = await Booking.find({
+            $or: [
+                { user: req.user._id },
+                { email: req.user.email }
+            ]
+        }).sort({ createdAt: -1 });
+        res.json(bookings);
+    } catch (error) {
+        res.status(500).json({ message: error.message });
+    }
+};
+
 module.exports = {
     getBookings,
     createBooking,
     getBookingById,
     updateBooking,
     deleteBooking,
-    markAsRead
+    markAsRead,
+    getMyBookings
 };
